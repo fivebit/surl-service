@@ -1,6 +1,8 @@
 package com.fivebit.tasks;
 
 import com.fivebit.utils.Jlog;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -20,6 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Service
 public class TaskService {
 
+    private static final Logger log = LoggerFactory.getLogger(TaskService.class);
+
     private static int MAX_THREADS;
 
     @Value("${spiderdt.task-thread-nums}")
@@ -35,7 +39,14 @@ public class TaskService {
     }
 
     public Future<?> submit(Callable<?> callable) {
-        return workerPool.schedule(callable, 0, TimeUnit.NANOSECONDS);
+        return workerPool.schedule(() -> {
+            try {
+                return callable.call();
+            } catch (Exception e) {
+                log.error("Async task failed: {}", e.getMessage(), e);
+                throw new RuntimeException(e);
+            }
+        }, 0, TimeUnit.NANOSECONDS);
     }
 
     @PostConstruct

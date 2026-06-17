@@ -3,6 +3,8 @@ package com.fivebit.service;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.fivebit.components.Slog;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.fivebit.components.Sredis;
 import com.fivebit.dao.UrlsDao;
 import com.fivebit.entity.UrlsEntity;
@@ -23,6 +25,7 @@ import java.util.Map;
  */
 @Service
 public class ShortUrlService {
+    private static final Logger log = LoggerFactory.getLogger(ShortUrlService.class);
     @Autowired
     Slog slog;
     @Autowired
@@ -39,19 +42,28 @@ public class ShortUrlService {
     String http_prefix;
 
     public String getOrgUrlByCode(String code) {
+        long start = System.currentTimeMillis();
         String org_url = sredis.getString(code);
         if (org_url == null) {
+            log.info("Cache miss for code:{}, fallback to DB", code);
             UrlsEntity urlsEntity = urlsDao.getUrlInfoByCode(code);
             if (urlsEntity != null) {
                 org_url = urlsEntity.getOrgUrl();
+                log.info("DB hit for code:{}, org_url:{}", code, org_url);
+            } else {
+                log.warn("DB miss for code:{}, url not found", code);
             }
+        } else {
+            log.info("Cache hit for code:{}", code);
         }
+        long elapsed = System.currentTimeMillis() - start;
         final String long_url = org_url;
-        slog.info("get org url by code:" + code + " org:" + org_url);
+        slog.info("get org url by code:" + code + " org:" + org_url + " cost:" + elapsed + "ms");
         taskService.submit(() -> {
             updateShortUrlInfo(code, long_url);
             return 0;
         });
+        log.info("getOrgUrlByCode code:{} cache_hit:{} cost:{}ms", code, org_url != null ? "redis" : "none", elapsed);
         return org_url;
     }
 
