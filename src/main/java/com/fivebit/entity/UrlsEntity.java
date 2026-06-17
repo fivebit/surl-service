@@ -3,7 +3,18 @@ package com.fivebit.entity;
 import java.io.Serializable;
 
 /**
- * Created by fivebit on 2017/7/12.
+ * 短链接数据实体，对应数据库表 shorturl.urls
+ *
+ * 字段映射：
+ * <ul>
+ *   <li>id — 自增主键</li>
+ *   <li>code — 6 位唯一短码（UNIQUE 索引）</li>
+ *   <li>orgUrl — 原始长 URL</li>
+ *   <li>createTime — 创建时间</li>
+ *   <li>updateTime — 更新时间</li>
+ *   <li>status — 状态：OK(正常) / click(已被点击过)</li>
+ *   <li>frequency — 点击计数（数据库默认 0）</li>
+ * </ul>
  */
 public class UrlsEntity implements Serializable {
 
@@ -71,11 +82,11 @@ public class UrlsEntity implements Serializable {
     public String toString() {
         return "UrlsEntity{" +
                 "id=" + id +
-                ", code='" + code + '\'' +
-                ", orgUrl='" + orgUrl + '\'' +
-                ", createTime='" + createTime + '\'' +
-                ", updateTime='" + updateTime + '\'' +
-                ", status='" + status + '\'' +
+                ", code='" + code + ''' +
+                ", orgUrl='" + orgUrl + ''' +
+                ", createTime='" + createTime + ''' +
+                ", updateTime='" + updateTime + ''' +
+                ", status='" + status + ''' +
                 '}';
     }
 }

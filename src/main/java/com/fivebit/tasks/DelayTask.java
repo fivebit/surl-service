@@ -3,15 +3,12 @@ package com.fivebit.tasks;
 import java.util.concurrent.TimeUnit;
 
 /**
- * @author Kevin
- * @version V1.0
- * @Title:
- * @Package com.fivebit.tasks
- * @Description:
- * @date 2017/7/6 18:37
+ * 延迟执行任务抽象类
+ *
+ * 继承 Runnable，携带延迟时间和时间单位信息。
+ * 用于 TaskService.submitBgTask() 提交需要延迟执行的任务。
  */
 public abstract class DelayTask implements Runnable {
-
 
     private int delay;
     private TimeUnit timeUnit;

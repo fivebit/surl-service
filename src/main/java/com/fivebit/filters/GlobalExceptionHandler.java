@@ -7,28 +7,28 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.logging.Logger;
 
 /**
- * Created by fivebit on 2017/6/30.
+ * 全局异常处理器
+ *
+ * 统一捕获 AppException 并返回 JSON 格式的错误响应，避免暴露堆栈信息。
+ * 响应格式：{status, code, data}
  */
 @ControllerAdvice
 public class GlobalExceptionHandler {
-    /*
-    @ExceptionHandler(value = Exception.class)
-    public ModelAndView defaultErrorHandler(HttpServletRequest req, Exception e) throws Exception {
-        ModelAndView mav = new ModelAndView();
-        mav.addObject("exception", e);
-        mav.addObject("surl-service", req.getRequestURL());
-        mav.setViewName("error");
-        return mav;
-    }*/
+
+    private static final Logger log = Logger.getLogger(GlobalExceptionHandler.class.getName());
+
     @ExceptionHandler(value = AppException.class)
     @ResponseBody
     public JSONObject jsonErrorHandler(HttpServletRequest req, AppException e) throws Exception {
+        log.warning("AppException caught: " + e.getCode() + " " + e.getData()
+                + " from " + req.getMethod() + " " + req.getRequestURI());
         JSONObject ret = new JSONObject();
-        ret.put("status",e.getStatus());
-        ret.put("code",e.getCode());
-        ret.put("data",e.getData());
+        ret.put("status", e.getStatus());
+        ret.put("code", e.getCode());
+        ret.put("data", e.getData());
         return ret;
     }
 }

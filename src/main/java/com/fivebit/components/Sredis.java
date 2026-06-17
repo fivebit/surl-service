@@ -1,9 +1,5 @@
 package com.fivebit.components;
 
-/**
- * Created by fivebit on 2017/6/30.
- */
-
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -20,7 +16,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 链接redis的类
+ * Redis 客户端封装（Jedis 连接池）
+ *
+ * 提供两种连接模式：
+ * <ul>
+ *   <li>单机模式 — createJedisPool()，标准 JedisPool</li>
+ *   <li>哨兵模式 — createSentinelPool()，JedisSentinelPool</li>
+ * </ul>
+ * 所有 Redis key 统一添加 prefix 前缀，避免与其它服务 key 冲突。
+ * 连接池核心参数：maxTotal=1024, maxWaitMillis=1000, maxIdle=10, testOnBorrow=true
  */
 @Component
 @ConfigurationProperties(prefix = "spring.redis")
@@ -34,6 +38,7 @@ public class Sredis {
     private Integer port;
     private Integer timeout;
     private String password;
+    /** Redis key 统一前缀，避免跨服务 key 冲突 */
     private String prefix="sredis";
 
     public String getHost() {
@@ -89,59 +94,51 @@ public class Sredis {
     }
 
     /**
-     * 建立连接池 真实环境，一般把配置参数缺抽取出来。
+     * 初始化 Jedis 单机连接池
      *
+     * 配置参数：
+     * maxTotal=1024, maxWaitMillis=1000ms, maxIdle=10, minIdle=1
+     * testOnBorrow=true, testOnReturn=true, blockWhenExhausted=true
      */
     private void createJedisPool() {
-        // 建立连接池配置参数
         JedisPoolConfig config = new  JedisPoolConfig();
-        // 设置最大连接数,和系统句柄有关
         config.setMaxTotal(1024);
-        // 设置最大阻塞时间，是毫秒数milliseconds
         config.setMaxWaitMillis(1000);
-        // 设置空间连接
         config.setMaxIdle(10);
-        //连接耗尽时是否阻塞, false报异常,ture阻塞直到超时, 默认true
         config.setBlockWhenExhausted(true);
-        //最小空闲连接数, 默认0
         config.setMinIdle(1);
-        //在获取连接的时候检查有效性, 默认false
         config.setTestOnBorrow(true);
-        //在空闲时检查有效性, 默认false
         config.setTestWhileIdle(false);
-        //在还给pool时，是否提前进行validate操作
         config.setTestOnReturn(true);
-        // 创建连接池
         pool = new JedisPool(config, host, port,timeout,password);
-        log.info("create jedis pool:"+host+" "+port+" "+password);
+        log.info("create jedis pool:"+host+" "+port);
     }
+    /**
+     * 初始化 Jedis 哨兵模式连接池
+     */
     private void createSentinelPool() {
-        // 建立连接池配置参数
         GenericObjectPoolConfig config = new GenericObjectPoolConfig();
-        // 设置最大连接数,和系统句柄有关
         config.setMaxTotal(1024);
-        // 设置最大阻塞时间，记住是毫秒数milliseconds
         config.setMaxWaitMillis(1000);
-        // 设置空间连接
         config.setMaxIdle(10);
-        //config.setTestOnBorrow(true);
-        //连接耗尽时是否阻塞, false报异常,ture阻塞直到超时, 默认true
         config.setBlockWhenExhausted(true);
-        // 创建连接池
         Set<String> sentinels = new HashSet<String>();
         sentinels.add(host+":"+port);
         spool = new JedisSentinelPool("mymaster",sentinels,config,timeout);
-        log.info("create jedis pool:"+spool.toString());
+        log.info("create jedis sentinel pool:"+spool.toString());
     }
 
     /**
-     * 在多线程环境同步初始化
+     * 同步初始化单机连接池（线程安全）
      */
     private synchronized void poolInit() {
         if (pool == null){
             createJedisPool();
         }
     }
+    /**
+     * 同步初始化哨兵连接池（线程安全）
+     */
     private synchronized void spoolInit() {
         if (spool == null){
             createSentinelPool();
@@ -149,9 +146,9 @@ public class Sredis {
     }
 
     /**
-     * 获取一个jedis 对象
+     * 从单机连接池获取一个 Jedis 实例
      *
-     * @return
+     * @return Jedis 实例
      */
     public Jedis getJedis() {
         if (pool == null)
@@ -163,6 +160,9 @@ public class Sredis {
         log.debug("get jedis:active:"+pactive+" idel:"+idel+" waiters:"+waiters);
         return tmp;
     }
+    /**
+     * 从哨兵连接池获取一个 Jedis 实例
+     */
     public Jedis getJedisByS() {
         if (spool == null)
             spoolInit();
@@ -170,12 +170,11 @@ public class Sredis {
         HostAndPort hp = spool.getCurrentHostMaster();
         int port = hp.getPort();
         String host = hp.getHost();
-        String lhq = hp.getLocalHostQuietly();
         int pactive = spool.getNumActive();
         int idel = spool.getNumIdle();
         int waiters = spool.getNumWaiters();
-        log.debug("get jedis:active:"+pactive+" idel:"+idel+" waiters:"+waiters+" port"+port
-                +" host:"+host+" lhq:"+lhq);
+        log.debug("get jedis by sentinel:active:"+pactive+" idel:"+idel+" waiters:"+waiters
+                +" port"+port+" host:"+host);
         return tmp;
     }
 
@@ -183,9 +182,10 @@ public class Sredis {
         returnRes(jedis,false);
     }
     /**
-     * 归还一个连接
+     * 归还 Jedis 连接
      *
-     * @param jedis
+     * @param jedis Jedis 实例
+     * @param connectionBroken true=连接异常需销毁，false=正常归还
      */
     public void returnRes(Jedis jedis,Boolean connectionBroken) {
         if(jedis != null){
@@ -198,35 +198,42 @@ public class Sredis {
             }catch(Exception ee){
                 log.error("return res error:"+ee.getMessage());
             }
-            log.info("return res"+jedis.toString());
-        }
-    }
-    public void returnResByS(Jedis jedis) {
-        if(jedis != null){
-            spool.returnResource(jedis);
-            log.info("return res"+jedis.toString());
         }
     }
     /**
-     * 设置缓存
-     * @param key
-     * @param value
-     * @param time 超时时间 单位是秒
+     * 归还哨兵模式 Jedis 连接
+     */
+    public void returnResByS(Jedis jedis) {
+        if(jedis != null){
+            spool.returnResource(jedis);
+        }
+    }
+    /**
+     * 设置字符串缓存（带过期时间，使用 NX 模式避免覆盖已有值）
+     *
+     * key 统一添加 prefix 前缀。使用 SET NX EX 原子操作：
+     * NX — 仅当 key 不存在时设置
+     * EX — 过期时间单位：秒
+     *
+     * @param key   缓存 key
+     * @param value 缓存 value
+     * @param time  过期时间（秒）
      */
     public void addString(String key ,String value,long time) {
         Jedis redisClient = null;
         try {
             redisClient = getJedis();
             value = isNullOrEmpty(value) ? "" : value;
-            //EX: seconds PX:milliseconds
-            // NX:Only set the key if it does not already exist. XX -- Only set the key if it already exist.
             redisClient.set(prefix+"::"+key, value,"NX","EX",time);
         } catch (Exception e) {
             log.error("add string error:"+e.getMessage());
-        } finally { // 还原到连接池
+        } finally {
             returnRes(redisClient);
         }
     }
+    /**
+     * 设置字符串缓存（不过期）
+     */
     public void addString(String key ,String value) {
         Jedis redisClient = null;
         try {
@@ -235,10 +242,16 @@ public class Sredis {
             redisClient.set(prefix+"::"+key, value);
         } catch (Exception e) {
             log.error("add string error:"+e.getMessage());
-        } finally { // 还原到连接池
+        } finally {
             returnRes(redisClient);
         }
     }
+    /**
+     * 获取字符串缓存
+     *
+     * @param key 缓存 key（自动加 prefix）
+     * @return value，未找到返回 null
+     */
     public String getString(String key){
         Jedis redisClient = null;
         try {
@@ -246,11 +259,20 @@ public class Sredis {
             return redisClient.get(prefix+"::"+key);
         } catch (Exception e) {
             log.error("get string error:"+e.getMessage());
-        }  finally { // 还原到连接池
+        }  finally {
             returnRes(redisClient);
         }
         return null;
     }
+    /**
+     * 原子递增（发号器）
+     *
+     * 使用 Redis INCRBY 命令，步长为 1。
+     * 用于短链 ID 的全局唯一生成。
+     *
+     * @param key 计数器 key（自动加 prefix）
+     * @return 递增后的值
+     */
     public Long getAndIncr(String key){
         Jedis redisClient = null;
         try {
@@ -258,61 +280,79 @@ public class Sredis {
             return redisClient.incrBy(prefix+"::"+key,1);
         } catch (Exception e) {
             log.error("incrby string error:"+e.getMessage());
-        }  finally { // 还原到连接池
+        }  finally {
             returnRes(redisClient);
         }
         return null;
     }
+    /**
+     * 设置 Hash 字段值
+     */
     public void setDataToRedis(String key, String field, String value) {
         Jedis redisClient = null;
         try {
             redisClient = getJedis();
             redisClient.hset(prefix+"::"+key, field, value);
-        } catch (Exception e) { // 销毁对象
+        } catch (Exception e) {
             log.error("set data to redis error:"+e.getMessage());
-        } finally { // 还原到连接池
+        } finally {
             returnRes(redisClient);
         }
     }
+    /**
+     * 获取整个 Hash
+     */
     public Map<String, String> getMapData(String key) {
         Map<String, String> dataMap = null;
         Jedis redisClient = null;
         try {
             redisClient = getJedis();
             dataMap = redisClient.hgetAll(prefix+"::"+key);
-        } catch (Exception e) { // 销毁对象
+        } catch (Exception e) {
             log.error("get map data error:"+e.getMessage());
-        } finally { // 还原到连接池
+        } finally {
             returnRes(redisClient);
         }
         return dataMap;
     }
+    /**
+     * 删除 key
+     */
     public long deleteData(String key) {
         long result = 0;
         Jedis redisClient = null;
         try {
             redisClient = getJedis();
             result = redisClient.del(prefix+"::"+key);
-        } catch (Exception e) { // 销毁对象
+        } catch (Exception e) {
             log.error("delete data error:"+e.getMessage());
-        } finally { // 还原到连接池
+        } finally {
             returnRes(redisClient);
         }
         return result;
     }
+    /**
+     * 获取 Hash 中指定字段的值
+     *
+     * 注意：此方法未使用 prefix 前缀，与其它方法行为不一致。
+     * 调用方需自行保证 key 不跨服务冲突。
+     */
     public String getData(String key, String field) {
         String data = null;
         Jedis redisClient = null;
         try {
             redisClient = getJedis();
             data = redisClient.hget(key, field);
-        } catch (Exception e) { // 销毁对象
+        } catch (Exception e) {
             log.error("get data error:"+e.getMessage());
-        } finally { // 还原到连接池
+        } finally {
             returnRes(redisClient);
         }
         return data;
     }
+    /**
+     * 判断对象是否为 null / 空字符串 / 空集合 / 空 Map / 空数组
+     */
     public boolean isNullOrEmpty(Object obj) {
         if (obj == null)
             return true;
@@ -342,10 +382,12 @@ public class Sredis {
         }
         return false;
     }
+    /**
+     * 反序列化字节数组为 Java 对象
+     */
     public Object unserialize( byte[] bytes) {
         ByteArrayInputStream bais = null;
         try {
-            // 反序列化
             bais = new ByteArrayInputStream(bytes);
             ObjectInputStream ois = new ObjectInputStream(bais);
             return ois.readObject();
@@ -353,11 +395,13 @@ public class Sredis {
         }
         return null;
     }
+    /**
+     * 序列化 Java 对象为字节数组
+     */
     public byte[] serialize(Object object) {
         ObjectOutputStream oos = null;
         ByteArrayOutputStream baos = null;
         try {
-            // 序列化
             baos = new ByteArrayOutputStream();
             oos = new ObjectOutputStream(baos);
             oos.writeObject(object);
@@ -367,6 +411,4 @@ public class Sredis {
         }
         return null;
     }
-
 }
-
