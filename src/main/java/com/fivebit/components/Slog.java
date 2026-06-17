@@ -66,6 +66,8 @@ public class Slog {
     public void fatal(Object msg){
         _print(3,msg);
     }
+    public void warn(Object msg){
+        _print(3,msg);
+    }
 
 }
-

@@ -7,7 +7,7 @@
 
 	<appender name="consoleAppender" class="ch.qos.logback.core.ConsoleAppender">
 		<layout class="ch.qos.logback.classic.PatternLayout">
-			<Pattern>%date{ISO8601} [%thread] %-5level %logger{36} - %msg %n
+			<Pattern>%date{ISO8601} [%thread] %-5level %logger{36} [%X{traceId:-}] - %msg %n
 			</Pattern>
 		</layout>
 		<filter class="ch.qos.logback.classic.filter.ThresholdFilter">
@@ -23,7 +23,7 @@
 			<maxHistory>30</maxHistory>
 		</rollingPolicy>
 		<encoder>
-			<Pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{35} - %msg %n</Pattern>
+			<Pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{35} [%X{traceId:-}] - %msg %n</Pattern>
 		</encoder>
 		<filter class="ch.qos.logback.classic.filter.LevelFilter">
 			<level>INFO</level>
@@ -39,7 +39,7 @@
 			<maxHistory>30</maxHistory>
 		</rollingPolicy>
 		<encoder>
-			<Pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{35} - %msg %n</Pattern>
+			<Pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{35} [%X{traceId:-}] - %msg %n</Pattern>
 		</encoder>
 		<filter class="ch.qos.logback.classic.filter.LevelFilter"><!-- 只打印错误日志 -->
 			<level>ERROR</level>
@@ -55,7 +55,7 @@
 			<maxHistory>10</maxHistory>
 		</rollingPolicy>
 		<encoder>
-			<Pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{35} - %msg %n</Pattern>
+			<Pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{35} [%X{traceId:-}] - %msg %n</Pattern>
 		</encoder> 	    
   	</appender>  	
   		
